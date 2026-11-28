@@ -14,7 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.StatFs
 import android.text.format.DateFormat
-import android.view.Outline
+import android.graphics.Outline
 import android.view.View
 import android.view.ViewOutlineProvider
 import java.util.Calendar

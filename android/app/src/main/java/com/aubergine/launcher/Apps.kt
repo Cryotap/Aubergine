@@ -1,9 +1,11 @@
 package com.aubergine.launcher
 
+import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.provider.MediaStore
@@ -65,6 +67,23 @@ object Apps {
             pkgOf(Intent(Settings.ACTION_SETTINGS))
         )
         return picks.filterNotNull().distinct()
+    }
+
+    /**
+     * Close an app: kills its background processes (Android will not let a launcher kill the app
+     * that is currently on screen) and remembers when, so it leaves the open list until reopened.
+     */
+    fun close(ctx: Context, pkg: String) {
+        try {
+            (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).killBackgroundProcesses(pkg)
+        } catch (_: Exception) {}
+        Native.dismiss(pkg, System.currentTimeMillis())
+    }
+
+    fun isDefaultHome(ctx: Context): Boolean {
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val ri = ctx.packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)
+        return ri?.activityInfo?.packageName == ctx.packageName
     }
 
     fun appInfoIntent(pkg: String): Intent =

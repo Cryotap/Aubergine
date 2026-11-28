@@ -1,5 +1,6 @@
 package com.aubergine.launcher
 
+import android.Manifest
 import android.app.Activity
 import android.app.role.RoleManager
 import android.content.BroadcastReceiver
@@ -11,12 +12,9 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.view.View
 import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.window.OnBackInvokedDispatcher
-import kotlin.math.max
 
 /** The home screen. Registered as a HOME activity so Android lets the user pick it as their launcher. */
 class HomeActivity : Activity(), ShellHost {
@@ -30,6 +28,8 @@ class HomeActivity : Activity(), ShellHost {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Native.init(filesDir.absolutePath)
+        // A new id after every reboot: apps are no longer open, so the open list starts empty again.
+        Native.syncBoot(Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, 0).toString())
         window.setBackgroundDrawable(ColorDrawable(Suru.AUBERGINE))
         window.statusBarColor = 0
         window.navigationBarColor = 0
@@ -44,21 +44,22 @@ class HomeActivity : Activity(), ShellHost {
         shell = ShellView(this, this)
         setContentView(shell)
         shell.setOnApplyWindowInsetsListener { _, ins ->
+            // Only a camera cutout counts at the top. The system status bar is hidden, and ignoring
+            // it stops our own bar from jumping when it flashes in for a moment.
             val top: Int
             val bottom: Int
             if (Build.VERSION.SDK_INT >= 30) {
-                val sys = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-                val ime = ins.getInsets(WindowInsets.Type.ime())
-                top = sys.top
-                bottom = max(sys.bottom, ime.bottom)
+                top = ins.getInsets(WindowInsets.Type.displayCutout()).top
+                bottom = ins.getInsets(WindowInsets.Type.navigationBars() or WindowInsets.Type.ime()).bottom
             } else {
-                top = ins.systemWindowInsetTop
+                top = if (Build.VERSION.SDK_INT >= 28) (ins.displayCutout?.safeInsetTop ?: 0) else 0
                 bottom = ins.systemWindowInsetBottom
             }
             shell.setInsets(top, bottom)
             ins
         }
-        hideStatusBar()
+        window.goImmersive()
+        window.decorView.post { window.goImmersive() }
 
         val f = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -75,25 +76,16 @@ class HomeActivity : Activity(), ShellHost {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
                 shell.handleBack()
             }
+            // The overlay service shows a quiet notification; ask once so Android lets it appear.
+            val sp = getSharedPreferences("shell", Context.MODE_PRIVATE)
+            if (!sp.getBoolean("asked_notif", false) &&
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                sp.edit().putBoolean("asked_notif", true).apply()
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
+            }
         }
         loadApps()
-    }
-
-    /** Our own indicator bar replaces the system status bar; swiping from the very top still reveals it (and the notification shade). */
-    @Suppress("DEPRECATION")
-    private fun hideStatusBar() {
-        if (Build.VERSION.SDK_INT >= 30) {
-            window.insetsController?.let {
-                it.hide(WindowInsets.Type.statusBars())
-                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
-        } else {
-            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
-                View.SYSTEM_UI_FLAG_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        }
+        OverlayService.sync(this)
     }
 
     private fun loadApps() {
@@ -108,13 +100,25 @@ class HomeActivity : Activity(), ShellHost {
 
     override fun onResume() {
         super.onResume()
+        OverlayService.setHomeVisible(true)
+        OverlayService.sync(this) // picks up permissions granted while we were away
         shell.refreshBanner()
         shell.refreshLists()
+        shell.refreshPanel()
+        if (Pending.spread) {
+            Pending.spread = false
+            shell.openSpread()
+        }
+    }
+
+    override fun onPause() {
+        OverlayService.setHomeVisible(false)
+        super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideStatusBar()
+        if (hasFocus) window.goImmersive()
     }
 
     /** Pressing Home while already on the home screen puts everything away. */
@@ -142,11 +146,11 @@ class HomeActivity : Activity(), ShellHost {
     // ShellHost
     override fun startIntent(intent: Intent) = startActivity(intent)
 
-    override fun isDefaultHome(): Boolean {
-        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        val ri = packageManager.resolveActivity(i, PackageManager.MATCH_DEFAULT_ONLY)
-        return ri?.activityInfo?.packageName == packageName
-    }
+    override fun isDefaultHome(): Boolean = Apps.isDefaultHome(this)
+
+    override fun goHome() { shell.closeAll() }
+
+    override fun overlayClosed() {}
 
     override fun requestHomeRole() {
         if (Build.VERSION.SDK_INT >= 29) {

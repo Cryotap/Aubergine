@@ -13,10 +13,10 @@ android {
         targetSdk = 36
         // Bump appVersionCode and versionName with every update so Android installs over the old app.
         // CI run numbers are also mixed in, so a rebuild is never older than the last install.
-        val appVersionCode = 1
+        val appVersionCode = 2
         val ciRun = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0
         versionCode = maxOf(appVersionCode, ciRun + 100)
-        versionName = "0.1"
+        versionName = "0.2"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 

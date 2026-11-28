@@ -17,7 +17,7 @@ Built the same way as RustBrowser: **Rust core + thin Kotlin shell, no Android S
   initials like `gm` for Google Maps, subsequence) and ranks by how often you launch an app. Enter launches the top hit.
 - **Indicator panel**: tap or pull down the top bar. Pages for Time, Network, Sound (real volume
   sliders) and Battery, plus shortcuts into the matching system settings.
-- **Spread**: swipe in from the right edge for cards of recently opened apps (tap to open, x to remove).
+- **Spread**: swipe in from the right edge for cards of open apps (tap to open, x to close).
 - Everything is drawn in code (no layout XML, no image assets, no third-party libraries).
 
 ## Layout
@@ -35,9 +35,29 @@ Bump `appVersionCode` and `versionName` in `android/app/build.gradle.kts` on eve
 
 Run the Rust tests locally: `cargo test --lib`.
 
-## Limits (v0.1)
-- **No lock screen.** Android does not let an app replace it. Ubuntu's lock-screen ring is not reproduced.
-- **Notifications and quick toggles stay Android's.** Swipe from the very top edge to get the system shade. Apps cannot toggle Wi-Fi, Bluetooth or airplane mode on modern Android, so those buttons open the system screen.
-- **Spread shows launch history, not live windows.** Android hides other apps' windows from launchers, so cards show the app icon rather than a screenshot. The orange tab on dock icons means "opened recently", not "running".
-- **Edge swipes vs the Back gesture.** The app asks Android to leave a 200dp band on each side edge alone. Outside that band, or if the system ignores the request, use the edge handles. With 3-button navigation there is no conflict.
-- Not the Ubuntu font or logo (those are trademarked/licensed): it uses the system sans-serif and an original ring-and-dot mark.
+## New in 0.2
+- Aubergine icon (adaptive, with a themed-icon silhouette).
+- The app drawer now fills the screen and slides over the launcher bar.
+- The top bar covers the camera cutout, and the system status bar is hidden more reliably.
+- **Open apps only.** The spread lists apps that are actually in use, and the x (or Close all) kills their background processes.
+- **Global overlays.** Edge swipes work over any app and open the launcher, drawer, open apps or indicator panel in a window over it.
+- **Recents button.** An optional accessibility service replaces the system Recents screen with the Aubergine spread.
+- **Lock screen.** An Aubergine lock screen shown each time the screen turns off.
+- A **Shell** tab in the indicator panel to grant the permissions and switch these on or off.
+
+## Turning the new features on
+Open the indicator panel (tap the top bar), go to the **Shell** tab and work down the list:
+1. **Home app**: make Aubergine your launcher.
+2. **Draw over apps**: needed for overlays, and for the lock screen to start.
+3. **Usage access**: lets "open apps" see which apps came to the front.
+4. **Recents button**: turn on "Aubergine" in Accessibility. Android may warn about accessibility services; this one only watches for the Recents screen opening and reads nothing else.
+5. **Edge swipes over apps** and **Lock screen**: tap to switch on.
+Android 13 and later also asks once to allow notifications; the small "Aubergine is running" notification keeps the overlays alive.
+
+## Limits
+- **Lock screen is cosmetic.** It is drawn over the system one and cannot replace it. With a PIN, pattern or fingerprint, Android still asks after you swipe up, and the Android lock screen can still be reached.
+- **Recents button is best effort.** There is no official hook for it. The service reacts after the system Recents screen appears, so it can flash for a moment, and it relies on that screen's name, which differs between phone makers. If your phone is not caught, say which one and the name can be added.
+- **"Open" is an estimate.** Android does not tell launchers which apps are running. Open means "came to the front since boot and not closed here". An app the system freed for memory can stay listed until closed. Closing cannot kill the app currently on screen.
+- **Notifications and quick toggles stay Android's.** Swipe from the very top edge for the system shade. Apps cannot flip Wi-Fi, Bluetooth or airplane mode on modern Android, so those buttons open the system screen.
+- **Edge swipes vs the Back gesture.** The home screen asks Android to leave a 200dp band on each side edge alone. Over other apps the strips sit in that same band. With 3-button navigation there is no conflict.
+- Not the Ubuntu font or logo (trademarked/licensed): it uses the system sans-serif and an original mark.

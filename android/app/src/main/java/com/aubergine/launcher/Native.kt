@@ -18,6 +18,11 @@ object Native {
     @JvmStatic external fun clearRecents()
     @JvmStatic external fun isSeeded(): Boolean
     @JvmStatic external fun markSeeded()
+
+    /** Pass an id that changes on reboot; a new id clears recents and dismissals. */
+    @JvmStatic external fun syncBoot(id: String)
+    @JvmStatic external fun dismiss(pkg: String, atMs: Long)
+    @JvmStatic external fun dismissedAt(pkg: String): Long
 }
 
 /** Splits a newline-separated list from the Rust core. */

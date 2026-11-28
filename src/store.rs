@@ -1,6 +1,7 @@
 //! Launcher state: pinned favourites (the left dock), recent apps (the spread)
 //! and launch counts (search tie-breaks). Persisted as a small text file.
 //! Format, one record per line:  F<TAB>pkg  |  R<TAB>pkg  |  C<TAB>pkg<TAB>n  |  S
+//!   | B<TAB>bootId  |  X<TAB>pkg<TAB>dismissedAtMs
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -13,6 +14,8 @@ pub struct Store {
     recents: Vec<String>,
     counts: HashMap<String, u32>,
     seeded: bool,
+    boot: String,
+    dismissed: HashMap<String, u64>,
 }
 
 impl Store {
@@ -33,6 +36,12 @@ impl Store {
                     }
                 }
                 (Some("S"), _, _) => s.seeded = true,
+                (Some("B"), Some(id), _) => s.boot = id.to_string(),
+                (Some("X"), Some(p), Some(n)) => {
+                    if let Ok(n) = n.parse::<u64>() {
+                        s.dismissed.insert(p.to_string(), n);
+                    }
+                }
                 _ => {}
             }
         }
@@ -44,6 +53,14 @@ impl Store {
         let mut out = String::new();
         if self.seeded {
             out.push_str("S\n");
+        }
+        if !self.boot.is_empty() {
+            out.push_str(&format!("B\t{}\n", self.boot));
+        }
+        let mut x: Vec<_> = self.dismissed.iter().collect();
+        x.sort();
+        for (p, n) in x {
+            out.push_str(&format!("X\t{p}\t{n}\n"));
         }
         for p in &self.favs {
             out.push_str(&format!("F\t{p}\n"));
@@ -96,6 +113,29 @@ impl Store {
         self.recents.insert(0, pkg.to_string());
         self.recents.truncate(MAX_RECENTS);
         *self.counts.entry(pkg.to_string()).or_insert(0) += 1;
+    }
+
+    /// Call once per app start with an id that changes on reboot. A new id means the
+    /// phone restarted, so nothing is open any more: forget recents and dismissals.
+    pub fn sync_boot(&mut self, id: &str) -> bool {
+        if self.boot == id {
+            return false;
+        }
+        self.boot = id.to_string();
+        self.recents.clear();
+        self.dismissed.clear();
+        true
+    }
+
+    /// The user closed this app from the spread at `at_ms` (epoch millis).
+    pub fn dismiss(&mut self, pkg: &str, at_ms: u64) {
+        self.recents.retain(|p| p != pkg);
+        self.dismissed.insert(pkg.to_string(), at_ms);
+    }
+
+    /// 0 if never dismissed. Usage events newer than this mean the app was reopened.
+    pub fn dismissed_at(&self, pkg: &str) -> u64 {
+        self.dismissed.get(pkg).copied().unwrap_or(0)
     }
 
     pub fn remove_recent(&mut self, pkg: &str) {
@@ -177,6 +217,27 @@ mod tests {
         s.clear_recents();
         assert!(s.recents().is_empty());
         assert_eq!(s.uses("p39"), 1); // counts survive clearing the spread
+    }
+
+    #[test]
+    fn boot_reset_and_dismissals() {
+        let mut s = Store::default();
+        assert!(s.sync_boot("7")); // first run adopts the id
+        s.record_launch("a");
+        s.record_launch("b");
+        s.dismiss("a", 1234);
+        assert_eq!(s.recents(), &["b"]);
+        assert_eq!(s.dismissed_at("a"), 1234);
+        assert_eq!(s.dismissed_at("zzz"), 0);
+        let t = Store::parse(&s.serialize());
+        assert_eq!(t, s);
+        let mut t = t;
+        assert!(!t.sync_boot("7")); // same boot: keep everything
+        assert_eq!(t.recents(), &["b"]);
+        assert!(t.sync_boot("8")); // rebooted: nothing is open now
+        assert!(t.recents().is_empty());
+        assert_eq!(t.dismissed_at("a"), 0);
+        assert_eq!(t.uses("b"), 1); // launch counts survive
     }
 
     #[test]

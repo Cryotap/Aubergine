@@ -5,7 +5,7 @@ pub mod search;
 pub mod store;
 
 use jni::objects::{JClass, JString};
-use jni::sys::{jboolean, jint, jstring, JNI_FALSE, JNI_TRUE};
+use jni::sys::{jboolean, jint, jlong, jstring, JNI_FALSE, JNI_TRUE};
 use jni::JNIEnv;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -138,4 +138,35 @@ pub extern "system" fn Java_com_aubergine_launcher_Native_markSeeded(_env: JNIEn
         s.store.mark_seeded();
         s.save();
     });
+}
+
+/// Pass an id that changes on reboot. When it changes, recents and dismissals are cleared.
+#[no_mangle]
+pub extern "system" fn Java_com_aubergine_launcher_Native_syncBoot(mut env: JNIEnv, _c: JClass, id: JString) {
+    let id = get(&mut env, &id);
+    with_state((), |s| {
+        if s.store.sync_boot(&id) {
+            s.save();
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_aubergine_launcher_Native_dismiss(
+    mut env: JNIEnv,
+    _c: JClass,
+    pkg: JString,
+    at_ms: jlong,
+) {
+    let p = get(&mut env, &pkg);
+    with_state((), |s| {
+        s.store.dismiss(&p, at_ms.max(0) as u64);
+        s.save();
+    });
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_aubergine_launcher_Native_dismissedAt(mut env: JNIEnv, _c: JClass, pkg: JString) -> jlong {
+    let p = get(&mut env, &pkg);
+    with_state(0, |s| s.store.dismissed_at(&p) as jlong)
 }

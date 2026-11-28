@@ -3,7 +3,11 @@ package com.aubergine.launcher
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.view.View
+import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 
 /** Colours, fonts and small helpers for the Suru-style look (warm greys, aubergine, orange). */
 object Suru {
@@ -35,3 +39,23 @@ fun Context.dp(v: Float): Int = (v * resources.displayMetrics.density + 0.5f).to
 fun Context.dpf(v: Float): Float = v * resources.displayMetrics.density
 fun View.dp(v: Float): Int = context.dp(v)
 fun View.dpf(v: Float): Float = context.dpf(v)
+
+/**
+ * Hide the system status bar (our own indicator bar replaces it) and draw behind the navigation bar.
+ * Swiping from the very top edge still shows the system bar for a moment, which is how the notification shade is reached.
+ */
+@Suppress("DEPRECATION")
+fun Window.goImmersive() {
+    if (Build.VERSION.SDK_INT >= 30) {
+        insetsController?.let {
+            it.hide(WindowInsets.Type.statusBars())
+            it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+    // The old flags are still honoured on new Android and some phones need them to actually hide the bar.
+    decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+        View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+        View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+        View.SYSTEM_UI_FLAG_FULLSCREEN or
+        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+}

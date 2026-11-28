@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Rect
 import android.os.Build
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import android.view.View
@@ -22,6 +23,10 @@ interface ShellHost {
     fun startIntent(intent: Intent)
     fun isDefaultHome(): Boolean
     fun requestHomeRole()
+    /** Dock home button while shown as an overlay over another app. */
+    fun goHome()
+    /** Called once every panel of an overlay-mode shell has closed again. */
+    fun overlayClosed()
 }
 
 /**
@@ -31,7 +36,7 @@ interface ShellHost {
  *  - [t]  top group:   0 = hidden, panelH = indicator panel
  * Edge swipes drag these values directly; releases settle them with a short animation.
  */
-class ShellView(ctx: Context, private val host: ShellHost) : FrameLayout(ctx), ShellCallbacks {
+class ShellView(ctx: Context, private val host: ShellHost, private val overlay: Boolean = false) : FrameLayout(ctx), ShellCallbacks {
     val status = StatusMonitor(ctx) { onStatus() }
 
     private val wallpaper = Wallpaper(ctx)
@@ -99,19 +104,31 @@ class ShellView(ctx: Context, private val host: ShellHost) : FrameLayout(ctx), S
         scrim.setOnClickListener { closeAll() }
         addView(scrim, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(spread, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        addView(drawer, LayoutParams(0, MATCH_PARENT))
+        // Drawer is added after the dock so it slides over it and fills the whole width.
         addView(dock, LayoutParams(dockW, MATCH_PARENT))
+        addView(drawer, LayoutParams(0, MATCH_PARENT))
         addView(panel, LayoutParams(MATCH_PARENT, 0))
         addView(bar, LayoutParams(MATCH_PARENT, bar.barHeight))
+        if (overlay) {
+            // Shown over another app: only the panels, no wallpaper, ring, handles or top bar.
+            wallpaper.visibility = GONE
+            info.visibility = GONE
+            banner.visibility = GONE
+            handleL.visibility = GONE
+            handleR.visibility = GONE
+            bar.visibility = GONE
+        }
         applyAll()
     }
+
+    /** Height of the top bar area: at least the bar itself, and tall enough to cover a display cutout. */
+    private fun chromeH(): Int = if (overlay) topInset else max(topInset, bar.barHeight)
 
     // ---------------------------------------------------------------- layout
 
     fun setInsets(top: Int, bottom: Int) {
         topInset = top; bottomInset = bottom
-        val chrome = top + bar.barHeight
-        bar.setInsets(top)
+        val chrome = chromeH()
         (bar.layoutParams as LayoutParams).height = chrome
         dock.setInsets(chrome, bottom)
         drawer.setInsets(chrome + dp(8f), bottom)
@@ -125,10 +142,10 @@ class ShellView(ctx: Context, private val host: ShellHost) : FrameLayout(ctx), S
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val w = MeasureSpec.getSize(widthSpec)
         val h = MeasureSpec.getSize(heightSpec)
-        val chrome = topInset + bar.barHeight
+        val chrome = chromeH()
         val side = (min(w, h - chrome - bottomInset) * 0.84f).toInt().coerceAtLeast(0)
         (info.layoutParams as LayoutParams).apply { width = side; height = side }
-        (drawer.layoutParams as LayoutParams).width = max(0, w - dockW)
+        (drawer.layoutParams as LayoutParams).width = w
         panelH = min((h * 0.72f).toInt(), dp(470f)) + chrome
         (panel.layoutParams as LayoutParams).height = panelH
         super.onMeasure(widthSpec, heightSpec)
@@ -199,10 +216,18 @@ class ShellView(ctx: Context, private val host: ShellHost) : FrameLayout(ctx), S
         val open = max(max(dockP, (r / w) * 4f), topP * 4f).coerceIn(0f, 1f)
         handleL.alpha = 1f - open
         handleR.alpha = 1f - open
-        val vis = if (open >= 1f) INVISIBLE else VISIBLE
-        handleL.visibility = vis
-        handleR.visibility = vis
+        if (!overlay) {
+            val vis = if (open >= 1f) INVISIBLE else VISIBLE
+            handleL.visibility = vis
+            handleR.visibility = vis
+        } else {
+            val any = s > 0f || r > 0f || t > 0f
+            if (any) wasOpen = true
+            else if (wasOpen) { wasOpen = false; post { host.overlayClosed() } }
+        }
     }
+
+    private var wasOpen = false
 
     private fun tween(from: Float, to: Float, setter: (Float) -> Unit): ValueAnimator {
         val a = ValueAnimator.ofFloat(from, to)
@@ -246,11 +271,39 @@ class ShellView(ctx: Context, private val host: ShellHost) : FrameLayout(ctx), S
         goT(panelH.toFloat())
     }
 
+    /** Runs [a] once the view has a size (needed when opening right after it is added to a window). */
+    private fun later(a: () -> Unit) {
+        if (width > 0 && panelH > 0) { a(); return }
+        addOnLayoutChangeListener(object : OnLayoutChangeListener {
+            override fun onLayoutChange(v: View?, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or2: Int, ob: Int) {
+                if (width > 0 && panelH > 0) { removeOnLayoutChangeListener(this); a() }
+            }
+        })
+    }
+
+    fun openDock() = later { goS(dockW.toFloat()) }
+    fun openDrawer() = later { goS(width.toFloat()) }
+    fun openSpread() = later {
+        if (s > 0f) goS(0f)
+        if (t > 0f) goT(0f)
+        refreshLists()
+        goR(width.toFloat())
+    }
+    fun openPanel() = later { if (t == 0f) togglePanel() }
+
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        if (overlay && e.keyCode == KeyEvent.KEYCODE_BACK) {
+            if (e.action == KeyEvent.ACTION_UP && !handleBack()) host.overlayClosed()
+            return true
+        }
+        return super.dispatchKeyEvent(e)
+    }
+
     // ---------------------------------------------------------------- gestures
 
     private fun candidateAt(x: Float, y: Float): Cand {
         val w = width.toFloat()
-        val barBottom = (topInset + bar.barHeight).toFloat()
+        val barBottom = chromeH().toFloat()
         // Top group: start in the indicator bar, or on the bottom grabber of an open panel.
         if (s == 0f && r == 0f && (y < barBottom || (t > 0f && y > t - panel.grabberHeight * 2))) return Cand.TOP
         // Left group: from the left edge, or anywhere on the open dock/drawer.
@@ -365,13 +418,17 @@ class ShellView(ctx: Context, private val host: ShellHost) : FrameLayout(ctx), S
     }
 
     fun refreshLists() {
-        val recent = Native.recents().lines2().mapNotNull { byPkg[it] }
+        val open = Running.open(context).mapNotNull { byPkg[it] }
         val favs = Native.favourites().lines2().mapNotNull { byPkg[it] }
-        dock.bind(favs, recent.take(3).map { it.pkg }.toSet())
-        spread.bind(recent)
+        dock.bind(favs, open.map { it.pkg }.toSet())
+        spread.bind(open)
     }
 
+    /** Re-draws the panel page, e.g. so the Shell tab shows permissions just granted in Settings. */
+    fun refreshPanel() = panel.openFresh()
+
     fun refreshBanner() {
+        if (overlay) return
         banner.visibility = if (host.isDefaultHome()) GONE else VISIBLE
     }
 
@@ -394,7 +451,14 @@ class ShellView(ctx: Context, private val host: ShellHost) : FrameLayout(ctx), S
         snapClosed()
     }
 
-    override fun showHome() = closeAll()
+    override fun showHome() { if (overlay) host.goHome() else closeAll() }
+
+    override fun closeApp(e: AppEntry) { Apps.close(context, e.pkg); refreshLists() }
+
+    override fun closeAllApps() {
+        Running.open(context).forEach { Apps.close(context, it) }
+        refreshLists()
+    }
 
     override fun showDrawer() { goS(width.toFloat()) }
 

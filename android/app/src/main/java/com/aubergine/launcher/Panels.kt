@@ -6,6 +6,7 @@ import android.content.res.ColorStateList
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioManager
+import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.Settings
 import android.text.Editable
@@ -38,6 +39,9 @@ interface ShellCallbacks {
     fun showDrawer()
     fun appMenu(anchor: View, e: AppEntry, fromDock: Boolean)
     fun recentsChanged()
+    /** Close an app for real (kills its background process) and drop it from the open list. */
+    fun closeApp(e: AppEntry)
+    fun closeAllApps()
 }
 
 private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
@@ -246,8 +250,8 @@ class DrawerView(ctx: Context, private val cb: ShellCallbacks) : LinearLayout(ct
 class SpreadView(ctx: Context, private val cb: ShellCallbacks) : FrameLayout(ctx) {
     private val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val scroll = HorizontalScrollView(ctx).apply { isHorizontalScrollBarEnabled = false; overScrollMode = OVER_SCROLL_NEVER }
-    private val empty = tv(ctx, "No recent apps yet.\nApps you open will show up here.", 15f, Suru.SUBTEXT)
-    private val clear = tv(ctx, "Clear all", 14f, Suru.TEXT, Suru.medium)
+    private val empty = tv(ctx, "No open apps.\nApps you open will show up here.", 15f, Suru.SUBTEXT)
+    private val clear = tv(ctx, "Close all", 14f, Suru.TEXT, Suru.medium)
 
     init {
         background = ColorDrawable(0xEB140011.toInt())
@@ -259,7 +263,7 @@ class SpreadView(ctx: Context, private val cb: ShellCallbacks) : FrameLayout(ctx
         clear.apply {
             background = Suru.round(Suru.CARD, dpf(18f))
             setPadding(dp(22f), dp(10f), dp(22f), dp(10f))
-            setOnClickListener { Native.clearRecents(); cb.recentsChanged() }
+            setOnClickListener { cb.closeAllApps() }
         }
         addView(clear, LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         // Tapping the empty background closes the spread.
@@ -291,7 +295,7 @@ class SpreadView(ctx: Context, private val cb: ShellCallbacks) : FrameLayout(ctx
             val title = tv(context, e.label, 14f, Suru.TEXT, Suru.medium).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             head.addView(title, LinearLayout.LayoutParams(0, WRAP, 1f))
             val x = GlyphView(context, Glyph.CLOSE, Suru.SUBTEXT).apply {
-                setOnClickListener { Native.removeRecent(e.pkg); cb.recentsChanged() }
+                setOnClickListener { cb.closeApp(e) }
             }
             head.addView(x, LinearLayout.LayoutParams(dp(36f), dp(36f)))
             card.addView(head, LinearLayout.LayoutParams(MATCH, WRAP))
@@ -323,10 +327,8 @@ class IndicatorBar(ctx: Context, onOpen: () -> Unit) : FrameLayout(ctx) {
             includeFontPadding = false
         }
         rowLayout.addView(clock, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(14f) })
-        addView(rowLayout, LayoutParams(WRAP, barHeight, Gravity.END or Gravity.BOTTOM).apply { rightMargin = dp(14f) })
+        addView(rowLayout, LayoutParams(WRAP, MATCH, Gravity.END).apply { rightMargin = dp(14f) })
     }
-
-    fun setInsets(top: Int) = setPadding(0, top, 0, 0)
 
     fun update(s: StatusMonitor) {
         net.kind = s.net
@@ -340,7 +342,7 @@ class IndicatorPanel(ctx: Context, private val status: StatusMonitor, private va
     private val tabs = LinearLayout(ctx).apply { orientation = HORIZONTAL }
     private val body = LinearLayout(ctx).apply { orientation = VERTICAL }
     private val audio = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-    private val names = listOf("Time", "Network", "Sound", "Battery")
+    private val names = listOf("Time", "Network", "Sound", "Battery", "Shell")
     private var page = 0
     val grabberHeight = ctx.dp(26f)
 
@@ -385,7 +387,8 @@ class IndicatorPanel(ctx: Context, private val status: StatusMonitor, private va
             0 -> timePage()
             1 -> networkPage()
             2 -> soundPage()
-            else -> batteryPage()
+            3 -> batteryPage()
+            else -> shellPage()
         }
         body.addView(View(context), LayoutParams(MATCH, 0, 1f))
         body.addView(pillButton("System settings") { cb.system(Intent(Settings.ACTION_SETTINGS)) }, LayoutParams(MATCH, dp(44f)))
@@ -471,5 +474,40 @@ class IndicatorPanel(ctx: Context, private val status: StatusMonitor, private va
         body.addView(tv(context, if (status.charging) "Charging" else "On battery", 16f, Suru.SUBTEXT), LayoutParams(WRAP, WRAP).apply { topMargin = dp(6f) })
         body.addView(View(context), LayoutParams(MATCH, dp(10f)))
         buttons(listOf("Battery usage" to Intent(Intent.ACTION_POWER_USAGE_SUMMARY), "Battery saver" to Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS)))
+    }
+
+    private fun statusRow(label: String, on: Boolean, onText: String, offText: String, action: () -> Unit) {
+        val row = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(tv(context, label, 14f), LayoutParams(0, WRAP, 1f))
+        val b = tv(context, if (on) onText else offText, 13f, if (on) Suru.GREEN else Suru.TEXT, Suru.medium).apply {
+            gravity = Gravity.CENTER
+            background = Suru.round(if (on) 0x2238B44A else Suru.CARD, dpf(8f))
+            setPadding(dp(14f), 0, dp(14f), 0)
+            setOnClickListener { action() }
+        }
+        row.addView(b, LayoutParams(WRAP, dp(34f)))
+        body.addView(row, LayoutParams(MATCH, dp(40f)))
+    }
+
+    /** Permissions and switches for the features that go beyond a normal home screen. */
+    private fun shellPage() {
+        val c = context
+        val pkg = c.packageName
+        statusRow("Home app", Apps.isDefaultHome(c), "On", "Set") { cb.system(Intent(Settings.ACTION_HOME_SETTINGS)) }
+        statusRow("Draw over apps", Settings.canDrawOverlays(c), "On", "Allow") {
+            cb.system(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$pkg")))
+        }
+        statusRow("Usage access (open apps)", Running.hasUsageAccess(c), "On", "Allow") {
+            cb.system(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+        }
+        statusRow("Recents button", Running.accessibilityOn(c), "On", "Enable") {
+            cb.system(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        statusRow("Edge swipes over apps", Prefs.edges(c), "On", "Off") {
+            Prefs.setEdges(c, !Prefs.edges(c)); OverlayService.sync(c); select(page)
+        }
+        statusRow("Lock screen", Prefs.lock(c), "On", "Off") {
+            Prefs.setLock(c, !Prefs.lock(c)); OverlayService.sync(c); select(page)
+        }
     }
 }
