@@ -1,0 +1,18 @@
+[package]
+name = "aubergine_core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "aubergine"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = "0.21"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

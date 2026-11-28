@@ -1,0 +1,74 @@
+package com.aubergine.launcher
+
+import android.app.ActivityOptions
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.drawable.Drawable
+import android.net.Uri
+import android.provider.MediaStore
+import android.provider.Settings
+import android.view.View
+
+class AppEntry(val pkg: String, val cls: String, val label: String, val icon: Drawable) {
+    val component: ComponentName get() = ComponentName(pkg, cls)
+}
+
+object Apps {
+    /** Every launchable app except this one, sorted by label. Call off the main thread. */
+    fun load(ctx: Context): List<AppEntry> {
+        val pm = ctx.packageManager
+        val query = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return pm.queryIntentActivities(query, 0)
+            .filter { it.activityInfo.packageName != ctx.packageName }
+            .map {
+                AppEntry(
+                    it.activityInfo.packageName,
+                    it.activityInfo.name,
+                    it.loadLabel(pm).toString(),
+                    it.loadIcon(pm)
+                )
+            }
+            .distinctBy { it.pkg }
+            .sortedBy { it.label.lowercase() }
+    }
+
+    fun launch(ctx: Context, e: AppEntry, from: View?) {
+        val i = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setComponent(e.component)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        try {
+            val opts = if (from != null && from.width > 0)
+                ActivityOptions.makeScaleUpAnimation(from, 0, 0, from.width, from.height).toBundle()
+            else null
+            ctx.startActivity(i, opts)
+            Native.recordLaunch(e.pkg)
+        } catch (_: Exception) {
+            // App was uninstalled or is disabled; the package receiver will refresh the lists.
+        }
+    }
+
+    /** Packages of sensible default apps (phone, messages, browser, camera, ...) to pin on first run. */
+    fun defaultPackages(ctx: Context): List<String> {
+        val pm = ctx.packageManager
+        fun pkgOf(i: Intent): String? =
+            try { pm.resolveActivity(i, 0)?.activityInfo?.packageName } catch (_: Exception) { null }
+        fun cat(c: String) = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, c)
+        val picks = listOf(
+            pkgOf(Intent(Intent.ACTION_DIAL)),
+            pkgOf(cat(Intent.CATEGORY_APP_MESSAGING)),
+            pkgOf(cat(Intent.CATEGORY_APP_BROWSER)),
+            pkgOf(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)),
+            pkgOf(cat(Intent.CATEGORY_APP_GALLERY)),
+            pkgOf(cat(Intent.CATEGORY_APP_EMAIL)),
+            pkgOf(Intent(Settings.ACTION_SETTINGS))
+        )
+        return picks.filterNotNull().distinct()
+    }
+
+    fun appInfoIntent(pkg: String): Intent =
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
+
+    fun uninstallIntent(pkg: String): Intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))
+}
