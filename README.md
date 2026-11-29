@@ -35,6 +35,10 @@ Bump `appVersionCode` and `versionName` in `android/app/build.gradle.kts` on eve
 
 Run the Rust tests locally: `cargo test --lib`.
 
+## New in 0.5
+- The Aubergine top bar steps aside in landscape and when a full-screen app hides the system status bar.
+- The dock's home button is now the Aubergine icon.
+
 ## New in 0.4
 - The edge-swipe strips are now invisible (no lines over apps).
 - The lock screen is the lock activity again, so swiping up goes straight to the fingerprint or PIN prompt instead of the system lock screen.

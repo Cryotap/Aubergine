@@ -83,9 +83,11 @@ class DockView(ctx: Context, private val cb: ShellCallbacks) : LinearLayout(ctx)
         background = ColorDrawable(Suru.PANEL)
         isClickable = true // swallow touches so the scrim behind never sees them
         val home = FrameLayout(ctx).apply {
-            val b = FrameLayout(ctx).apply { background = Suru.round(Suru.ORANGE, ctx.dpf(12f)) }
-            b.addView(GlyphView(ctx, Glyph.HOME), FrameLayout.LayoutParams(MATCH, MATCH))
-            addView(b, FrameLayout.LayoutParams(ctx.dp(48f), ctx.dp(48f), Gravity.CENTER))
+            val b = android.widget.ImageView(ctx).apply {
+                setImageResource(R.drawable.aubergine_logo)
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            }
+            addView(b, FrameLayout.LayoutParams(ctx.dp(44f), ctx.dp(44f), Gravity.CENTER))
             setOnClickListener { cb.showHome() }
         }
         addView(home, LayoutParams(MATCH, ctx.dp(68f)))

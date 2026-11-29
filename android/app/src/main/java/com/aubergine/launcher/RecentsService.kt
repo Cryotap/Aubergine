@@ -58,6 +58,28 @@ class RecentsService : AccessibilityService() {
     private var bar: IndicatorBar? = null
     private var barStatus: StatusMonitor? = null
     private var lockView: LockView? = null
+    private var barParams: WindowManager.LayoutParams? = null
+    private var systemBarShown = true
+
+    /** The bar steps aside (invisible, untouchable) in landscape and when a full-screen app hides the system bar. */
+    private fun updateBarVisibility() {
+        val b = bar ?: return
+        val p = barParams ?: return
+        val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val show = systemBarShown && !land
+        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or (if (show) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+        val a = if (show) 1f else 0f
+        if (p.alpha == a && p.flags == flags) return
+        p.alpha = a
+        p.flags = flags
+        try { wm?.updateViewLayout(b, p) } catch (_: Exception) {}
+    }
+
+    override fun onConfigurationChanged(c: android.content.res.Configuration) {
+        super.onConfigurationChanged(c)
+        main.post { updateBarVisibility() }
+    }
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
@@ -194,8 +216,17 @@ class RecentsService : AccessibilityService() {
         }
         val p = overlayParams(statusBarHeight())
         p.gravity = Gravity.TOP
+        b.setOnApplyWindowInsetsListener { v, ins ->
+            if (Build.VERSION.SDK_INT >= 30) {
+                val shown = ins.isVisible(android.view.WindowInsets.Type.statusBars())
+                if (shown != systemBarShown) { systemBarShown = shown; main.post { updateBarVisibility() } }
+            }
+            v.onApplyWindowInsets(ins)
+        }
         try { w.addView(b, p) } catch (_: Exception) { return }
+        barParams = p
         bar = b
+        main.post { updateBarVisibility() }
         barStatus = st
         st.start()
     }
@@ -205,6 +236,7 @@ class RecentsService : AccessibilityService() {
         barStatus = null
         bar?.let { try { wm?.removeView(it) } catch (_: Exception) {} }
         bar = null
+        barParams = null
     }
 
     // ---------------------------------------------------------------- lock screen above the system one
