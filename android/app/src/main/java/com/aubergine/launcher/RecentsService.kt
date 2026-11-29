@@ -59,6 +59,10 @@ class RecentsService : AccessibilityService() {
     private var bar: IndicatorBar? = null
     private var barStatus: StatusMonitor? = null
     private var lockView: LockView? = null
+    /** The last ordinary app seen on screen, so closing it can send the phone Home first. */
+    @Volatile var foreground: String = ""
+
+    fun goHome() { performGlobalAction(GLOBAL_ACTION_HOME) }
     private var barParams: WindowManager.LayoutParams? = null
 
     /** The bar steps aside (invisible, untouchable) in landscape, where it would block games and video. */
@@ -129,6 +133,8 @@ class RecentsService : AccessibilityService() {
         val pkg = e.packageName?.toString() ?: return
         val cls = e.className?.toString() ?: return
         if (pkg == packageName) return
+        if (!pkg.contains("systemui", true) && !pkg.contains("launcher", true) && !pkg.contains("inputmethod", true) &&
+            !pkg.contains("keyboard", true) && pkg != "android") foreground = pkg
         val sig = "$pkg|$cls"
         if (SystemClock.elapsedRealtime() < learnUntil) {
             learnUntil = 0L

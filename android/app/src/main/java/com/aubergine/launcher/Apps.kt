@@ -74,10 +74,24 @@ object Apps {
      * that is currently on screen) and remembers when, so it leaves the open list until reopened.
      */
     fun close(ctx: Context, pkg: String) {
-        try {
-            (ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).killBackgroundProcesses(pkg)
-        } catch (_: Exception) {}
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        fun kill() { try { am.killBackgroundProcesses(pkg) } catch (_: Exception) {} }
+        kill()
         Native.dismiss(pkg, System.currentTimeMillis())
+        // Android only lets us kill apps that are in the background. If the app is the one on screen
+        // (the spread is drawn over it), go Home first, then kill it once it has moved to the background.
+        val acc = RecentsService.instance
+        val onScreen = !OverlayService.isHomeVisible() && (acc == null || acc.foreground == pkg)
+        if (onScreen) {
+            if (acc != null) acc.goHome()
+            else try {
+                ctx.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                    .setClass(ctx, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) {}
+            OverlayService.instance?.overlayClosed()
+        }
+        val h = android.os.Handler(android.os.Looper.getMainLooper())
+        for (d in longArrayOf(500, 1500, 4000)) h.postDelayed({ kill() }, d)
     }
 
     fun isDefaultHome(ctx: Context): Boolean {

@@ -35,6 +35,9 @@ Bump `appVersionCode` and `versionName` in `android/app/build.gradle.kts` on eve
 
 Run the Rust tests locally: `cargo test --lib`.
 
+## New in 0.8
+- Closing the app that is currently on screen now sends you Home first, then kills it (Android refuses to kill an app while it is in front). Closing other open apps is unchanged.
+
 ## New in 0.7
 - The top bar covers the system status bar in every portrait app again. It only steps aside in landscape. Android gives no dependable way to tell a full-screen portrait app, so use "Cover system status bar" in the Shell tab to turn it off if it gets in the way.
 
