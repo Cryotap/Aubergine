@@ -319,7 +319,7 @@ class ShellView(ctx: Context, private val host: ShellHost, private val overlay: 
         if (abs(dx) <= slop && abs(dy) <= slop) return false
         val horizontal = abs(dx) > abs(dy)
         val ok = when (cand) {
-            Cand.LEFT -> horizontal && ((dx > 0f && s < width) || (dx < 0f && s > 0f))
+            Cand.LEFT -> horizontal && ((dx > 0f && s < dockW) || (dx < 0f && s > 0f))
             Cand.RIGHT -> horizontal && ((dx < 0f && r < width) || (dx > 0f && r > 0f))
             Cand.TOP -> !horizontal && ((dy > 0f && t < panelH) || (dy < 0f && t > 0f))
             Cand.NONE -> false
@@ -335,7 +335,12 @@ class ShellView(ctx: Context, private val host: ShellHost, private val overlay: 
 
     private fun dragMove(e: MotionEvent) {
         when (drag) {
-            Cand.LEFT -> setS(startS + (e.x - downX))
+            Cand.LEFT -> {
+                // The full drawer opens only from the apps button. Dragging opens the dock and no further,
+                // but an open drawer can still be dragged shut.
+                val v = startS + (e.x - downX)
+                setS(if (startS <= dockW) min(v, dockW.toFloat()) else v)
+            }
             Cand.RIGHT -> setR(startR - (e.x - downX))
             Cand.TOP -> setT(startT + (e.y - downY))
             Cand.NONE -> {}
@@ -358,6 +363,7 @@ class ShellView(ctx: Context, private val host: ShellHost, private val overlay: 
                 }
                 if (vx > 1200f) target = if (s < d * 0.9f) 1 else 2
                 if (vx < -1200f) target = if (s > d * 1.1f) 1 else 0
+                if (startS <= d && target == 2) target = 1
                 goS(floatArrayOf(0f, d, w)[target])
             }
             Cand.RIGHT -> goR(if (vx < -1000f || (vx < 1000f && r > w * 0.3f)) w else 0f)
