@@ -35,6 +35,9 @@ Bump `appVersionCode` and `versionName` in `android/app/build.gradle.kts` on eve
 
 Run the Rust tests locally: `cargo test --lib`.
 
+## New in 0.7
+- The top bar covers the system status bar in every portrait app again. It only steps aside in landscape. Android gives no dependable way to tell a full-screen portrait app, so use "Cover system status bar" in the Shell tab to turn it off if it gets in the way.
+
 ## New in 0.6
 - The top bar always covers the system status bar on the Aubergine home screen again (0.5 hid it there by mistake).
 

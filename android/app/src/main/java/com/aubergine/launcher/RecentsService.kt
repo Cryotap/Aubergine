@@ -60,15 +60,13 @@ class RecentsService : AccessibilityService() {
     private var barStatus: StatusMonitor? = null
     private var lockView: LockView? = null
     private var barParams: WindowManager.LayoutParams? = null
-    private var systemBarShown = true
 
-    /** The bar steps aside (invisible, untouchable) in landscape and when a full-screen app hides the system bar. */
+    /** The bar steps aside (invisible, untouchable) in landscape, where it would block games and video. */
     fun updateBarVisibility() {
         val b = bar ?: return
         val p = barParams ?: return
         val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        // On our own home screen the system bar is hidden but flashes in on a pull-down, so always cover it there.
-        val show = (systemBarShown || OverlayService.isHomeVisible()) && !land
+        val show = !land
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or (if (show) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         val a = if (show) 1f else 0f
@@ -218,13 +216,6 @@ class RecentsService : AccessibilityService() {
         }
         val p = overlayParams(statusBarHeight())
         p.gravity = Gravity.TOP
-        b.setOnApplyWindowInsetsListener { v, ins ->
-            if (Build.VERSION.SDK_INT >= 30) {
-                val shown = ins.isVisible(android.view.WindowInsets.Type.statusBars())
-                if (shown != systemBarShown) { systemBarShown = shown; main.post { updateBarVisibility() } }
-            }
-            v.onApplyWindowInsets(ins)
-        }
         try { w.addView(b, p) } catch (_: Exception) { return }
         barParams = p
         bar = b
