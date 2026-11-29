@@ -485,8 +485,8 @@ class IndicatorPanel(ctx: Context, private val status: StatusMonitor, private va
             setPadding(dp(14f), 0, dp(14f), 0)
             setOnClickListener { action() }
         }
-        row.addView(b, LayoutParams(WRAP, dp(34f)))
-        body.addView(row, LayoutParams(MATCH, dp(40f)))
+        row.addView(b, LayoutParams(WRAP, dp(32f)))
+        body.addView(row, LayoutParams(MATCH, dp(36f)))
     }
 
     /** Permissions and switches for the features that go beyond a normal home screen. */
@@ -502,6 +502,12 @@ class IndicatorPanel(ctx: Context, private val status: StatusMonitor, private va
         }
         statusRow("Recents button", Running.accessibilityOn(c), "On", "Enable") {
             cb.system(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        statusRow("Learn Recents screen", Prefs.recentsSig(c).isNotEmpty(), "Learned", "Learn") {
+            RecentsService.learn(c)
+        }
+        statusRow("Cover system status bar", Prefs.cover(c), "On", "Off") {
+            Prefs.setCover(c, !Prefs.cover(c)); RecentsService.applyPrefs(); select(page)
         }
         statusRow("Edge swipes over apps", Prefs.edges(c), "On", "Off") {
             Prefs.setEdges(c, !Prefs.edges(c)); OverlayService.sync(c); select(page)

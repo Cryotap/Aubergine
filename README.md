@@ -35,6 +35,14 @@ Bump `appVersionCode` and `versionName` in `android/app/build.gradle.kts` on eve
 
 Run the Rust tests locally: `cargo test --lib`.
 
+## New in 0.3
+- **First-run setup screen** asks for every permission (home app, draw over apps, accessibility, usage access, notifications) the first time you open Aubergine.
+- **Recents button** now goes Home and opens the Aubergine spread there, so the system Recents screen is never left underneath. If Aubergine is not the home app it falls back to an overlay.
+- **Top bar.** With the accessibility service on, an Aubergine bar is drawn above the system status bar, and panels over apps are drawn above it too, so the system bar no longer shows when you drag down. Switch it off with "Cover system status bar" in the Shell tab.
+- **Learn Recents screen** (Shell tab): tap it, then press Recents once, to teach Aubergine your phone's Recents screen.
+- **Lock screen** is drawn by the accessibility service when it is on.
+- Limit: the cover bar also draws over full-screen apps and videos, and it sits over the system notification shade's top strip.
+
 ## New in 0.2
 - Aubergine icon (adaptive, with a themed-icon silhouette).
 - The app drawer now fills the screen and slides over the launcher bar.

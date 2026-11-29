@@ -305,7 +305,10 @@ class ShellView(ctx: Context, private val host: ShellHost, private val overlay: 
         val w = width.toFloat()
         val barBottom = chromeH().toFloat()
         // Top group: start in the indicator bar, or on the bottom grabber of an open panel.
-        if (s == 0f && r == 0f && (y < barBottom || (t > 0f && y > t - panel.grabberHeight * 2))) return Cand.TOP
+        // The pull zone reaches below the bar so a swipe can start away from the very top edge, where Android
+        // would show its own status bar instead.
+        val pullZone = if (t == 0f) barBottom + dp(56f) else barBottom
+        if (s == 0f && r == 0f && (y < pullZone || (t > 0f && y > t - panel.grabberHeight * 2))) return Cand.TOP
         // Left group: from the left edge, or anywhere on the open dock/drawer.
         if (r == 0f && t == 0f && (x < edge || (s > 0f && x < max(s, dockW.toFloat())))) return Cand.LEFT
         // Right group: only from the right edge.

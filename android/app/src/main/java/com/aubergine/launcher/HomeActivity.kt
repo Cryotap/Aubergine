@@ -19,6 +19,7 @@ import android.window.OnBackInvokedDispatcher
 /** The home screen. Registered as a HOME activity so Android lets the user pick it as their launcher. */
 class HomeActivity : Activity(), ShellHost {
     private lateinit var shell: ShellView
+    private var setup: SetupView? = null
 
     private val packages = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) = loadApps()
@@ -56,6 +57,11 @@ class HomeActivity : Activity(), ShellHost {
                 bottom = ins.systemWindowInsetBottom
             }
             shell.setInsets(top, bottom)
+            // Swiping from the very top edge makes Android flash its own status bar over ours. If one of
+            // our panels is open by then, put it away again.
+            if (Build.VERSION.SDK_INT >= 30 && ins.isVisible(WindowInsets.Type.statusBars())) {
+                shell.postDelayed({ if (shell.isAnythingOpen()) window.goImmersive() }, 600)
+            }
             ins
         }
         window.goImmersive()
@@ -74,18 +80,27 @@ class HomeActivity : Activity(), ShellHost {
         if (Build.VERSION.SDK_INT >= 33) {
             // Android 16 no longer calls onBackPressed() for apps targeting it, so use the dispatcher.
             onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
-                shell.handleBack()
-            }
-            // The overlay service shows a quiet notification; ask once so Android lets it appear.
-            val sp = getSharedPreferences("shell", Context.MODE_PRIVATE)
-            if (!sp.getBoolean("asked_notif", false) &&
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                sp.edit().putBoolean("asked_notif", true).apply()
-                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2)
+                if (setup == null) shell.handleBack()
             }
         }
         loadApps()
         OverlayService.sync(this)
+        if (!Prefs.setupDone(this)) showSetup()
+    }
+
+    private fun showSetup() {
+        if (setup != null) return
+        val v = SetupView(this, this) { finishSetup() }
+        setup = v
+        addContentView(v, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    private fun finishSetup() {
+        Prefs.setSetupDone(this, true)
+        setup?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        setup = null
+        OverlayService.sync(this)
+        RecentsService.applyPrefs()
     }
 
     private fun loadApps() {
@@ -100,8 +115,10 @@ class HomeActivity : Activity(), ShellHost {
 
     override fun onResume() {
         super.onResume()
+        Pending.home = java.lang.ref.WeakReference(shell)
         OverlayService.setHomeVisible(true)
         OverlayService.sync(this) // picks up permissions granted while we were away
+        setup?.refresh()
         shell.refreshBanner()
         shell.refreshLists()
         shell.refreshPanel()
@@ -129,6 +146,7 @@ class HomeActivity : Activity(), ShellHost {
 
     @Deprecated("Used below Android 13; newer versions go through the back dispatcher.")
     override fun onBackPressed() {
+        if (setup != null) return
         shell.handleBack() // a launcher never exits
     }
 

@@ -102,6 +102,7 @@ class OverlayService : Service(), ShellHost {
 
         /** The home screen has its own edge gestures, so the strips step aside while it is showing. */
         fun setHomeVisible(v: Boolean) { homeVisible = v; instance?.applyPrefs() }
+        fun isHomeVisible(): Boolean = homeVisible
     }
 
     private lateinit var wm: WindowManager
@@ -113,9 +114,12 @@ class OverlayService : Service(), ShellHost {
     private var appsAt = 0L
     private var building = false
     private var lockRegistered = false
+    private var shellWm: WindowManager? = null
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
+            // The accessibility service draws the lock screen itself when it is on; this is the fallback.
+            if (RecentsService.instance != null) return
             try {
                 startActivity(Intent(this@OverlayService, LockActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
@@ -232,7 +236,21 @@ class OverlayService : Service(), ShellHost {
         val p = lp(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
         p.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        try { wm.addView(v, p) } catch (_: Exception) { v.status.stop(); return }
+        // With the accessibility service on, draw above the system status bar so it cannot show through.
+        val acc = RecentsService.instance
+        var target = wm
+        if (acc != null) {
+            target = acc.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            p.type = WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
+        }
+        try { target.addView(v, p) } catch (_: Exception) {
+            if (target !== wm) {
+                p.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                target = wm
+                try { wm.addView(v, p) } catch (_: Exception) { v.status.stop(); return }
+            } else { v.status.stop(); return }
+        }
+        shellWm = target
         shell = v
         open(v, kind)
         // Failsafe: never leave an empty full-screen window blocking the app underneath.
@@ -282,6 +300,7 @@ class OverlayService : Service(), ShellHost {
         val v = shell ?: return
         shell = null
         v.status.stop()
-        try { wm.removeView(v) } catch (_: Exception) {}
+        try { (shellWm ?: wm).removeView(v) } catch (_: Exception) {}
+        shellWm = null
     }
 }

@@ -16,6 +16,18 @@ object Prefs {
     fun edges(c: Context): Boolean = sp(c).getBoolean("edges", true)
     fun setEdges(c: Context, v: Boolean) = sp(c).edit().putBoolean("edges", v).apply()
 
+    /** Aubergine top bar drawn above the system status bar (needs the accessibility service). */
+    fun cover(c: Context): Boolean = sp(c).getBoolean("cover", true)
+    fun setCover(c: Context, v: Boolean) = sp(c).edit().putBoolean("cover", v).apply()
+
+    /** "package|class" of the system Recents screen, learned from the Shell tab. Empty until learned. */
+    fun recentsSig(c: Context): String = sp(c).getString("recents_sig", "") ?: ""
+    fun setRecentsSig(c: Context, v: String) = sp(c).edit().putString("recents_sig", v).apply()
+
+    /** The first-run permission screen has been shown. */
+    fun setupDone(c: Context): Boolean = sp(c).getBoolean("setup_done", false)
+    fun setSetupDone(c: Context, v: Boolean) = sp(c).edit().putBoolean("setup_done", v).apply()
+
     /** Aubergine lock screen shown over the system one each time the screen turns off. */
     fun lock(c: Context): Boolean = sp(c).getBoolean("lock", false)
     fun setLock(c: Context, v: Boolean) = sp(c).edit().putBoolean("lock", v).apply()

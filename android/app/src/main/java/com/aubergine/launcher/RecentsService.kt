@@ -1,44 +1,133 @@
 package com.aubergine.launcher
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.PixelFormat
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.widget.Toast
+import java.lang.ref.WeakReference
+import kotlin.math.max
 
-/** Set when the recents button was caught but no overlay was possible; the home screen then opens the spread. */
+/** Small hand-offs between the home screen and the services. */
 object Pending {
+    /** Set when the recents button was caught but no overlay was possible; the home screen then opens the spread. */
     @Volatile var spread = false
+    /** The running home screen, so the status bar overlay can open its panel directly. */
+    @Volatile var home: WeakReference<ShellView>? = null
 }
 
 /**
- * Takes over the Recents button. Android gives a third-party launcher no direct hook for it, so this
- * accessibility service watches for the system's recents screen appearing, steps back out of it, and
- * shows the Aubergine spread instead. It works by reacting after the fact, so the system recents
- * may flash for a moment, and the detection depends on how the phone's maker names that screen.
+ * The accessibility service does four things the normal app cannot, and only if you turn it on:
+ *  1. Takes over the Recents button: it spots the system recents screen, steps out of it and shows the
+ *     Aubergine spread. Because it reacts after the fact the system screen may flash, and it has to
+ *     recognise that screen, which differs between phones; "Learn Recents screen" teaches it yours.
+ *  2. Draws the Aubergine top bar above the system status bar, so the system one is covered everywhere.
+ *  3. Draws the lock screen above the system lock screen.
+ *  4. Keeps all of that running without needing a background start, which newer Android blocks.
+ * It does not read or store anything on screen.
  */
 class RecentsService : AccessibilityService() {
+    companion object {
+        @Volatile var instance: RecentsService? = null
+        @Volatile private var learnUntil = 0L
+
+        /** The next system screen that opens within 20 seconds is remembered as "the Recents screen". */
+        fun learn(c: Context) {
+            learnUntil = SystemClock.elapsedRealtime() + 20_000L
+            Toast.makeText(c, "Now press the Recents button", Toast.LENGTH_LONG).show()
+        }
+
+        fun applyPrefs() { instance?.applyPrefs() }
+    }
+
     private val main = Handler(Looper.getMainLooper())
+    private var wm: WindowManager? = null
     private var last = 0L
+    private var bar: IndicatorBar? = null
+    private var barStatus: StatusMonitor? = null
+    private var lockView: LockView? = null
+
+    private val screen = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            when (i?.action) {
+                Intent.ACTION_SCREEN_OFF -> if (Prefs.lock(this@RecentsService)) showLock()
+                Intent.ACTION_USER_PRESENT -> hideLock()
+            }
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val f = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screen, f, Context.RECEIVER_EXPORTED)
+        else registerReceiver(screen, f)
+        applyPrefs()
+    }
+
+    override fun onDestroy() {
+        hideBar()
+        hideLock()
+        try { unregisterReceiver(screen) } catch (_: Exception) {}
+        instance = null
+        super.onDestroy()
+    }
+
+    fun applyPrefs() {
+        main.post { if (Prefs.cover(this)) showBar() else hideBar() }
+    }
+
+    // ---------------------------------------------------------------- recents button
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         if (e == null || e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = e.packageName?.toString() ?: return
         val cls = e.className?.toString() ?: return
         if (pkg == packageName) return
+        val sig = "$pkg|$cls"
+        if (SystemClock.elapsedRealtime() < learnUntil) {
+            learnUntil = 0L
+            Prefs.setRecentsSig(this, sig)
+            Toast.makeText(this, "Learned: $sig", Toast.LENGTH_LONG).show()
+            return
+        }
+        val learned = Prefs.recentsSig(this)
         val systemish = pkg.contains("systemui", true) || pkg.contains("launcher", true) ||
             pkg.contains("quickstep", true) || pkg.contains("home", true)
-        if (systemish && cls.contains("Recents", true)) showOurs()
+        val guess = systemish && (cls.contains("Recents", true) || cls.contains("Overview", true))
+        if ((learned.isNotEmpty() && sig == learned) || guess) showOurs()
     }
 
     private fun showOurs() {
         val now = SystemClock.elapsedRealtime()
         if (now - last < 800) return
         last = now
-        if (Settings.canDrawOverlays(this)) {
-            // Close the system recents, then draw ours over the app underneath.
+        if (Apps.isDefaultHome(this)) {
+            // Home always dismisses the system recents completely, so nothing of it is left underneath.
+            Pending.spread = true
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            main.postDelayed({
+                // Already on our home screen (it will not resume again): open the spread directly.
+                val h = Pending.home?.get()
+                if (Pending.spread && OverlayService.isHomeVisible() && h != null) { Pending.spread = false; h.openSpread() }
+            }, 500)
+        } else if (Settings.canDrawOverlays(this)) {
             performGlobalAction(GLOBAL_ACTION_BACK)
             main.postDelayed({ OverlayService.showSpread(this) }, 250)
         } else {
@@ -55,4 +144,75 @@ class RecentsService : AccessibilityService() {
     }
 
     override fun onInterrupt() {}
+
+    // ---------------------------------------------------------------- top bar above the system status bar
+
+    private fun overlayParams(h: Int): WindowManager.LayoutParams =
+        WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, h,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        )
+
+    private fun statusBarHeight(): Int {
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return max(if (id > 0) resources.getDimensionPixelSize(id) else 0, dp(28f))
+    }
+
+    /** Tap or pull down on the bar to open the indicator panel, on the home screen or over another app. */
+    private fun openPanel() {
+        val h = Pending.home?.get()
+        if (OverlayService.isHomeVisible() && h != null) h.openPanel()
+        else OverlayService.instance?.expand(EdgeKind.TOP)
+    }
+
+    private fun showBar() {
+        if (bar != null) return
+        val w = wm ?: return
+        val b = IndicatorBar(this) { openPanel() }
+        b.setBackgroundColor(0xFF161616.toInt()) // fully opaque, so the system bar underneath cannot show through
+        var stRef: StatusMonitor? = null
+        val st = StatusMonitor(this) { stRef?.let { b.update(it) } }
+        stRef = st
+        var y0 = 0f
+        var done = false
+        b.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { y0 = e.rawY; done = false }
+                MotionEvent.ACTION_MOVE -> if (!done && e.rawY - y0 > dp(10f)) { done = true; openPanel() }
+            }
+            false // taps still reach the click listener
+        }
+        val p = overlayParams(statusBarHeight())
+        p.gravity = Gravity.TOP
+        try { w.addView(b, p) } catch (_: Exception) { return }
+        bar = b
+        barStatus = st
+        st.start()
+    }
+
+    private fun hideBar() {
+        barStatus?.stop()
+        barStatus = null
+        bar?.let { try { wm?.removeView(it) } catch (_: Exception) {} }
+        bar = null
+    }
+
+    // ---------------------------------------------------------------- lock screen above the system one
+
+    private fun showLock() {
+        if (lockView != null) return
+        val w = wm ?: return
+        val v = LockView(this) { hideLock() }
+        val p = overlayParams(WindowManager.LayoutParams.MATCH_PARENT)
+        try { w.addView(v, p) } catch (_: Exception) { return }
+        lockView = v
+    }
+
+    private fun hideLock() {
+        lockView?.let { try { wm?.removeView(it) } catch (_: Exception) {} }
+        lockView = null
+    }
 }
