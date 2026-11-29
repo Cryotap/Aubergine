@@ -66,7 +66,7 @@ class SetupView(private val act: Activity, private val host: ShellHost, private 
         row("Draw over apps", "Panels, edge swipes, the top bar and recents over any app.", Settings.canDrawOverlays(act)) {
             host.startIntent(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$pkg")))
         }
-        row("Accessibility", "Covers the system status bar, replaces Recents and draws the lock screen. Find Aubergine in the list and switch it on.", Running.accessibilityOn(act)) {
+        row("Accessibility", "Covers the system status bar and draws the lock screen. Find Aubergine in the list and switch it on.", Running.accessibilityOn(act)) {
             host.startIntent(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
         row("Usage access", "Lets the spread show only the apps that are actually open.", Running.hasUsageAccess(act)) {

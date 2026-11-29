@@ -35,8 +35,11 @@ Bump `appVersionCode` and `versionName` in `android/app/build.gradle.kts` on eve
 
 Run the Rust tests locally: `cargo test --lib`.
 
-## New in 0.11
-- Closing an app from the home screen spread (the Recents button) now briefly brings it forward, goes Home, then kills it, one app at a time. Killing an app that has sat in the background did not work on its own, while this sequence does. You will see each app flash up for about a second.
+## New in 0.14
+- The Recents button is no longer intercepted: it shows the normal Android Recents screen. The Aubergine open-apps spread is still available by swiping in from the right edge (over apps with "Edge swipes" on, or on the home screen).
+
+## New in 0.13
+- Removed the Settings "Force stop" automation and the bounce trick. Closing is the plain kill again (plus Home first if the app is on screen). Android does not let a launcher stop apps that run a foreground service, such as Discord.
 
 ## New in 0.10
 - Removed the Settings "Force stop" automation from 0.9. Closing is back to 0.8: the x kills the app, and if it is the app on screen you are sent Home first.

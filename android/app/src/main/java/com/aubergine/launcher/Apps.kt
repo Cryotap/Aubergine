@@ -92,39 +92,6 @@ object Apps {
         }
         val h = android.os.Handler(android.os.Looper.getMainLooper())
         for (d in longArrayOf(500, 1500, 4000)) h.postDelayed({ kill() }, d)
-        // Closing from the home screen: the app is not in front, and killing an app that has sat in the
-        // background does not always work. What does work is bringing it forward, going Home, then killing.
-        if (!onScreen && OverlayService.isHomeVisible()) bounce(ctx, pkg)
-    }
-
-    private val bounceQueue = ArrayDeque<String>()
-    private var bouncing = false
-
-    private fun bounce(ctx: Context, pkg: String) {
-        if (pkg !in bounceQueue) bounceQueue.addLast(pkg)
-        if (!bouncing) nextBounce(ctx.applicationContext)
-    }
-
-    private fun nextBounce(ctx: Context) {
-        val pkg = bounceQueue.removeFirstOrNull()
-        if (pkg == null) { bouncing = false; return }
-        bouncing = true
-        val h = android.os.Handler(android.os.Looper.getMainLooper())
-        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        val launch = ctx.packageManager.getLaunchIntentForPackage(pkg)
-        if (launch == null) { h.post { nextBounce(ctx) }; return }
-        try { ctx.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
-        catch (_: Exception) { h.post { nextBounce(ctx) }; return }
-        h.postDelayed({
-            val acc = RecentsService.instance
-            if (acc != null) acc.goHome()
-            else try {
-                ctx.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-                    .setClass(ctx, HomeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (_: Exception) {}
-            for (d in longArrayOf(500, 1200, 2500)) h.postDelayed({ try { am.killBackgroundProcesses(pkg) } catch (_: Exception) {} }, d)
-            h.postDelayed({ nextBounce(ctx) }, 1300)
-        }, 900)
     }
 
     fun isDefaultHome(ctx: Context): Boolean {

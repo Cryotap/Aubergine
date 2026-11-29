@@ -41,13 +41,6 @@ object Pending {
 class RecentsService : AccessibilityService() {
     companion object {
         @Volatile var instance: RecentsService? = null
-        @Volatile private var learnUntil = 0L
-
-        /** The next system screen that opens within 20 seconds is remembered as "the Recents screen". */
-        fun learn(c: Context) {
-            learnUntil = SystemClock.elapsedRealtime() + 20_000L
-            Toast.makeText(c, "Now press the Recents button", Toast.LENGTH_LONG).show()
-        }
 
         fun applyPrefs() { instance?.applyPrefs() }
         fun refreshBar() { instance?.let { s -> s.main.post { s.updateBarVisibility() } } }
@@ -63,6 +56,7 @@ class RecentsService : AccessibilityService() {
     @Volatile var foreground: String = ""
 
     fun goHome() { performGlobalAction(GLOBAL_ACTION_HOME) }
+
 
     private var barParams: WindowManager.LayoutParams? = null
 
@@ -133,51 +127,9 @@ class RecentsService : AccessibilityService() {
         if (e == null) return
         if (e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = e.packageName?.toString() ?: return
-        val cls = e.className?.toString() ?: return
         if (pkg == packageName) return
         if (!pkg.contains("systemui", true) && !pkg.contains("launcher", true) && !pkg.contains("inputmethod", true) &&
             !pkg.contains("keyboard", true) && pkg != "android") foreground = pkg
-        val sig = "$pkg|$cls"
-        if (SystemClock.elapsedRealtime() < learnUntil) {
-            learnUntil = 0L
-            Prefs.setRecentsSig(this, sig)
-            Toast.makeText(this, "Learned: $sig", Toast.LENGTH_LONG).show()
-            return
-        }
-        val learned = Prefs.recentsSig(this)
-        val systemish = pkg.contains("systemui", true) || pkg.contains("launcher", true) ||
-            pkg.contains("quickstep", true) || pkg.contains("home", true)
-        val guess = systemish && (cls.contains("Recents", true) || cls.contains("Overview", true))
-        if ((learned.isNotEmpty() && sig == learned) || guess) showOurs()
-    }
-
-    private fun showOurs() {
-        val now = SystemClock.elapsedRealtime()
-        if (now - last < 800) return
-        last = now
-        if (Apps.isDefaultHome(this)) {
-            // Home always dismisses the system recents completely, so nothing of it is left underneath.
-            Pending.spread = true
-            performGlobalAction(GLOBAL_ACTION_HOME)
-            main.postDelayed({
-                // Already on our home screen (it will not resume again): open the spread directly.
-                val h = Pending.home?.get()
-                if (Pending.spread && OverlayService.isHomeVisible() && h != null) { Pending.spread = false; h.openSpread() }
-            }, 500)
-        } else if (Settings.canDrawOverlays(this)) {
-            performGlobalAction(GLOBAL_ACTION_BACK)
-            main.postDelayed({ OverlayService.showSpread(this) }, 250)
-        } else {
-            Pending.spread = true
-            performGlobalAction(GLOBAL_ACTION_HOME)
-        }
-    }
-
-    /** Phones with a physical or older-style app-switch key deliver it here. */
-    override fun onKeyEvent(event: KeyEvent): Boolean {
-        if (event.keyCode != KeyEvent.KEYCODE_APP_SWITCH) return false
-        if (event.action == KeyEvent.ACTION_UP) showOurs()
-        return true
     }
 
     override fun onInterrupt() {}

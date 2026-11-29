@@ -502,11 +502,8 @@ class IndicatorPanel(ctx: Context, private val status: StatusMonitor, private va
         statusRow("Usage access (open apps)", Running.hasUsageAccess(c), "On", "Allow") {
             cb.system(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
         }
-        statusRow("Recents button", Running.accessibilityOn(c), "On", "Enable") {
+        statusRow("Accessibility (top bar, lock)", Running.accessibilityOn(c), "On", "Enable") {
             cb.system(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        }
-        statusRow("Learn Recents screen", Prefs.recentsSig(c).isNotEmpty(), "Learned", "Learn") {
-            RecentsService.learn(c)
         }
         statusRow("Cover system status bar", Prefs.cover(c), "On", "Off") {
             Prefs.setCover(c, !Prefs.cover(c)); RecentsService.applyPrefs(); select(page)
