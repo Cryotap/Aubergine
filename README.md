@@ -35,6 +35,9 @@ Bump `appVersionCode` and `versionName` in `android/app/build.gradle.kts` on eve
 
 Run the Rust tests locally: `cargo test --lib`.
 
+## New in 0.16
+- **Aubergine navigation bar.** With the accessibility service on and 3-button navigation, a dark bar with small back, home and recents buttons is drawn over the system navigation bar. Recents opens Android's own Recents screen. It covers the system bar but cannot free space, so apps still lay out above it; for a smaller bar use gesture navigation. It hides in landscape and shows over full-screen portrait apps. Switch it off with "Aubergine navigation bar" in the Shell tab.
+
 ## New in 0.15
 - The open-apps swipe is gone: no right-edge swipe on the home screen or over apps, and no right-edge handle. Use Android's own Recents button.
 

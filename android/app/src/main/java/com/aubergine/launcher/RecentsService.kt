@@ -59,13 +59,49 @@ class RecentsService : AccessibilityService() {
 
 
     private var barParams: WindowManager.LayoutParams? = null
+    private var nav: NavBarView? = null
+    private var navParams: WindowManager.LayoutParams? = null
+
+    private fun threeButtonNav(): Boolean =
+        Settings.Secure.getInt(contentResolver, "navigation_mode", 0) == 0
+
+    private fun showNav() {
+        if (nav != null) return
+        val w = wm ?: return
+        val id = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+        val h = max(if (id > 0) resources.getDimensionPixelSize(id) else 0, dp(40f))
+        val v = NavBarView(this) { k ->
+            performGlobalAction(when (k) {
+                NavBarView.BACK -> GLOBAL_ACTION_BACK
+                NavBarView.HOME -> GLOBAL_ACTION_HOME
+                else -> GLOBAL_ACTION_RECENTS
+            })
+        }
+        val p = overlayParams(h)
+        p.gravity = Gravity.BOTTOM
+        try { w.addView(v, p) } catch (_: Exception) { return }
+        nav = v
+        navParams = p
+        updateBarVisibility()
+    }
+
+    private fun hideNav() {
+        nav?.let { try { wm?.removeView(it) } catch (_: Exception) {} }
+        nav = null
+        navParams = null
+    }
 
     /** The bar steps aside (invisible, untouchable) in landscape, where it would block games and video. */
     fun updateBarVisibility() {
+        val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        updateOne(nav, navParams, !land)
         val b = bar ?: return
         val p = barParams ?: return
-        val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        val show = !land
+        updateOne(b, p, !land)
+    }
+
+    private fun updateOne(b: android.view.View?, p: WindowManager.LayoutParams?, show: Boolean) {
+        if (b == null || p == null) return
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or (if (show) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         val a = if (show) 1f else 0f
@@ -111,6 +147,7 @@ class RecentsService : AccessibilityService() {
 
     override fun onDestroy() {
         hideBar()
+        hideNav()
         hideLock()
         try { unregisterReceiver(screen) } catch (_: Exception) {}
         instance = null
@@ -118,7 +155,10 @@ class RecentsService : AccessibilityService() {
     }
 
     fun applyPrefs() {
-        main.post { if (Prefs.cover(this)) showBar() else hideBar() }
+        main.post {
+            if (Prefs.cover(this)) showBar() else hideBar()
+            if (Prefs.navbar(this) && threeButtonNav()) showNav() else hideNav()
+        }
     }
 
     // ---------------------------------------------------------------- recents button

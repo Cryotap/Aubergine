@@ -20,6 +20,10 @@ object Prefs {
     fun cover(c: Context): Boolean = sp(c).getBoolean("cover", true)
     fun setCover(c: Context, v: Boolean) = sp(c).edit().putBoolean("cover", v).apply()
 
+    /** Aubergine back/home/recents buttons drawn over the system navigation bar (3-button navigation only). */
+    fun navbar(c: Context): Boolean = sp(c).getBoolean("navbar", true)
+    fun setNavbar(c: Context, v: Boolean) = sp(c).edit().putBoolean("navbar", v).apply()
+
     /** "package|class" of the system Recents screen, learned from the Shell tab. Empty until learned. */
     fun recentsSig(c: Context): String = sp(c).getString("recents_sig", "") ?: ""
     fun setRecentsSig(c: Context, v: String) = sp(c).edit().putString("recents_sig", v).apply()

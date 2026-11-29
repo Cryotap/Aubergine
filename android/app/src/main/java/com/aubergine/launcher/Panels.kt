@@ -505,6 +505,9 @@ class IndicatorPanel(ctx: Context, private val status: StatusMonitor, private va
         statusRow("Accessibility (top bar, lock)", Running.accessibilityOn(c), "On", "Enable") {
             cb.system(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         }
+        statusRow("Aubergine navigation bar", Prefs.navbar(c), "On", "Off") {
+            Prefs.setNavbar(c, !Prefs.navbar(c)); RecentsService.applyPrefs(); select(page)
+        }
         statusRow("Cover system status bar", Prefs.cover(c), "On", "Off") {
             Prefs.setCover(c, !Prefs.cover(c)); RecentsService.applyPrefs(); select(page)
         }
