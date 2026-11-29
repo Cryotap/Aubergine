@@ -98,7 +98,6 @@ class ShellView(ctx: Context, private val host: ShellHost, private val overlay: 
             addView(h, LayoutParams(dp(22f), dp(140f), gravity))
         }
         pill(handleL, Gravity.START or Gravity.CENTER_VERTICAL) { goS(dockW.toFloat()) }
-        pill(handleR, Gravity.END or Gravity.CENTER_VERTICAL) { goR(width.toFloat()) }
 
         scrim.setBackgroundColor(0xFF000000.toInt())
         scrim.setOnClickListener { closeAll() }
@@ -159,8 +158,7 @@ class ShellView(ctx: Context, private val host: ShellHost, private val overlay: 
             val w = rt - l; val h = b - tp
             val band = dp(100f)
             systemGestureExclusionRects = listOf(
-                Rect(0, h / 2 - band, dp(32f), h / 2 + band),
-                Rect(w - dp(32f), h / 2 - band, w, h / 2 + band)
+                Rect(0, h / 2 - band, dp(32f), h / 2 + band)
             )
         }
     }
@@ -311,8 +309,6 @@ class ShellView(ctx: Context, private val host: ShellHost, private val overlay: 
         if (s == 0f && r == 0f && (y < pullZone || (t > 0f && y > t - panel.grabberHeight * 2))) return Cand.TOP
         // Left group: from the left edge, or anywhere on the open dock/drawer.
         if (r == 0f && t == 0f && (x < edge || (s > 0f && x < max(s, dockW.toFloat())))) return Cand.LEFT
-        // Right group: only from the right edge.
-        if (s == 0f && t == 0f && x > w - edge) return Cand.RIGHT
         return Cand.NONE
     }
 

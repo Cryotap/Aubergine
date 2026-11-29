@@ -35,6 +35,9 @@ Bump `appVersionCode` and `versionName` in `android/app/build.gradle.kts` on eve
 
 Run the Rust tests locally: `cargo test --lib`.
 
+## New in 0.15
+- The open-apps swipe is gone: no right-edge swipe on the home screen or over apps, and no right-edge handle. Use Android's own Recents button.
+
 ## New in 0.14
 - The Recents button is no longer intercepted: it shows the normal Android Recents screen. The Aubergine open-apps spread is still available by swiping in from the right edge (over apps with "Edge swipes" on, or on the home screen).
 

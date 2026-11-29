@@ -189,7 +189,6 @@ class OverlayService : Service(), ShellHost {
 
     private fun addStrips() {
         addStrip(EdgeKind.LEFT, dp(14f), dp(200f), Gravity.START or Gravity.CENTER_VERTICAL, 0)
-        addStrip(EdgeKind.RIGHT, dp(14f), dp(200f), Gravity.END or Gravity.CENTER_VERTICAL, 0)
         addStrip(EdgeKind.TOP, dp(220f), dp(14f), Gravity.TOP or Gravity.CENTER_HORIZONTAL, dimen("status_bar_height"))
     }
 
