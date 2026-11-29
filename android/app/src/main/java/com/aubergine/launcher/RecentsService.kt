@@ -62,7 +62,14 @@ class RecentsService : AccessibilityService() {
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
             when (i?.action) {
-                Intent.ACTION_SCREEN_OFF -> if (Prefs.lock(this@RecentsService)) showLock()
+                Intent.ACTION_SCREEN_OFF -> if (Prefs.lock(this@RecentsService)) {
+                    // The lock activity can ask Android to dismiss its own lock screen, which goes
+                    // straight to the fingerprint or PIN prompt. A plain overlay cannot do that.
+                    try {
+                        startActivity(Intent(this@RecentsService, LockActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+                    } catch (_: Exception) { showLock() }
+                }
                 Intent.ACTION_USER_PRESENT -> hideLock()
             }
         }

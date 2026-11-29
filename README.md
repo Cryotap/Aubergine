@@ -35,6 +35,10 @@ Bump `appVersionCode` and `versionName` in `android/app/build.gradle.kts` on eve
 
 Run the Rust tests locally: `cargo test --lib`.
 
+## New in 0.4
+- The edge-swipe strips are now invisible (no lines over apps).
+- The lock screen is the lock activity again, so swiping up goes straight to the fingerprint or PIN prompt instead of the system lock screen.
+
 ## New in 0.3
 - **First-run setup screen** asks for every permission (home app, draw over apps, accessibility, usage access, notifications) the first time you open Aubergine.
 - **Recents button** now goes Home and opens the Aubergine spread there, so the system Recents screen is never left underneath. If Aubergine is not the home app it falls back to an overlay.

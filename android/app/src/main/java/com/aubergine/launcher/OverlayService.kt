@@ -35,17 +35,7 @@ class EdgeStrip(ctx: Context, private val kind: EdgeKind, private val onSwipe: (
     private var y0 = 0f
     private var fired = false
 
-    override fun onDraw(c: Canvas) {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        val t = dpf(3f)
-        val r = when (kind) {
-            EdgeKind.LEFT -> RectF(0f, h * 0.25f, t, h * 0.75f)
-            EdgeKind.RIGHT -> RectF(w - t, h * 0.25f, w, h * 0.75f)
-            EdgeKind.TOP -> RectF(w * 0.3f, 0f, w * 0.7f, t)
-        }
-        c.drawRoundRect(r, t / 2, t / 2, paint)
-    }
+    // Nothing is drawn: the strip only listens for a swipe, so no lines show over apps.
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
@@ -118,8 +108,6 @@ class OverlayService : Service(), ShellHost {
 
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
-            // The accessibility service draws the lock screen itself when it is on; this is the fallback.
-            if (RecentsService.instance != null) return
             try {
                 startActivity(Intent(this@OverlayService, LockActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))

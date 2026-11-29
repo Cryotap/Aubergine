@@ -10,7 +10,7 @@ import android.view.WindowManager
 import android.window.OnBackInvokedDispatcher
 
 /**
- * Fallback lock screen, used only when the Aubergine accessibility service is off. It is drawn over the
+ * Lock screen, started when the screen turns off. It is drawn over the
  * system lock screen when the screen wakes. Newer Android versions often refuse to start it from the
  * background, which is why the accessibility overlay is the main way. It does not replace the system
  * lock: if you use a PIN, pattern or fingerprint, Android still asks after you swipe up.
