@@ -91,7 +91,7 @@ class OverlayService : Service(), ShellHost {
         }
 
         /** The home screen has its own edge gestures, so the strips step aside while it is showing. */
-        fun setHomeVisible(v: Boolean) { homeVisible = v; instance?.applyPrefs() }
+        fun setHomeVisible(v: Boolean) { homeVisible = v; instance?.applyPrefs(); RecentsService.refreshBar() }
         fun isHomeVisible(): Boolean = homeVisible
     }
 

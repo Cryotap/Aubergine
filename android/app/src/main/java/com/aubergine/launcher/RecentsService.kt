@@ -50,9 +50,10 @@ class RecentsService : AccessibilityService() {
         }
 
         fun applyPrefs() { instance?.applyPrefs() }
+        fun refreshBar() { instance?.let { s -> s.main.post { s.updateBarVisibility() } } }
     }
 
-    private val main = Handler(Looper.getMainLooper())
+    val main = Handler(Looper.getMainLooper())
     private var wm: WindowManager? = null
     private var last = 0L
     private var bar: IndicatorBar? = null
@@ -62,11 +63,12 @@ class RecentsService : AccessibilityService() {
     private var systemBarShown = true
 
     /** The bar steps aside (invisible, untouchable) in landscape and when a full-screen app hides the system bar. */
-    private fun updateBarVisibility() {
+    fun updateBarVisibility() {
         val b = bar ?: return
         val p = barParams ?: return
         val land = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-        val show = systemBarShown && !land
+        // On our own home screen the system bar is hidden but flashes in on a pull-down, so always cover it there.
+        val show = (systemBarShown || OverlayService.isHomeVisible()) && !land
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or (if (show) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         val a = if (show) 1f else 0f

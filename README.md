@@ -35,6 +35,9 @@ Bump `appVersionCode` and `versionName` in `android/app/build.gradle.kts` on eve
 
 Run the Rust tests locally: `cargo test --lib`.
 
+## New in 0.6
+- The top bar always covers the system status bar on the Aubergine home screen again (0.5 hid it there by mistake).
+
 ## New in 0.5
 - The Aubergine top bar steps aside in landscape and when a full-screen app hides the system status bar.
 - The dock's home button is now the Aubergine icon.
