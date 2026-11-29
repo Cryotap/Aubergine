@@ -58,6 +58,8 @@ class RecentsService : AccessibilityService() {
     fun goHome() { performGlobalAction(GLOBAL_ACTION_HOME) }
 
 
+    /** While set, a system notification shade that opens is closed again, because Aubergine's own panel replaces it. */
+    @Volatile private var shadeGuardUntil = 0L
     private var barParams: WindowManager.LayoutParams? = null
     private var nav: NavBarView? = null
     private var navParams: WindowManager.LayoutParams? = null
@@ -168,6 +170,15 @@ class RecentsService : AccessibilityService() {
         if (e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName) return
+        if (SystemClock.elapsedRealtime() < shadeGuardUntil && pkg.contains("systemui", true)) {
+            val cls = e.className?.toString() ?: ""
+            if (cls.contains("shade", true) || cls.contains("notification", true) || cls.contains("quicksettings", true) ||
+                cls.contains("statusbar", true)) {
+                shadeGuardUntil = 0L
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                return
+            }
+        }
         if (!pkg.contains("systemui", true) && !pkg.contains("launcher", true) && !pkg.contains("inputmethod", true) &&
             !pkg.contains("keyboard", true) && pkg != "android") foreground = pkg
     }
@@ -209,7 +220,7 @@ class RecentsService : AccessibilityService() {
         var done = false
         b.setOnTouchListener { _, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { y0 = e.rawY; done = false }
+                MotionEvent.ACTION_DOWN -> { y0 = e.rawY; done = false; shadeGuardUntil = SystemClock.elapsedRealtime() + 2500L }
                 MotionEvent.ACTION_MOVE -> if (!done && e.rawY - y0 > dp(10f)) { done = true; openPanel() }
             }
             false // taps still reach the click listener

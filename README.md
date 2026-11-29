@@ -35,6 +35,10 @@ Bump `appVersionCode` and `versionName` in `android/app/build.gradle.kts` on eve
 
 Run the Rust tests locally: `cargo test --lib`.
 
+## New in 0.18
+- App drawer column count is now capped by the real screen width and recalculated on every layout, so it cannot get stuck with dozens of tiny icons after a rotation.
+- Swiping down from the Aubergine top bar over an app opens the Aubergine panel, and if Android's notification shade opens as well it is closed again with a Back action. This relies on recognising the shade's window name, which differs between phones, so it may not catch yours. Turn off "Cover system status bar" in the Shell tab if you would rather keep Android's notification shade.
+
 ## New in 0.17
 - The full app drawer now opens only from the apps button (the grid of dots) at the bottom of the dock. Swiping in from the left opens the dock and stops there; an open drawer can still be swiped shut.
 

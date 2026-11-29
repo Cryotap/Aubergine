@@ -31,6 +31,7 @@ import android.widget.SeekBar
 import android.widget.TextClock
 import android.widget.TextView
 import kotlin.math.max
+import kotlin.math.min
 
 interface ShellCallbacks {
     fun launch(e: AppEntry, from: View?)
@@ -218,7 +219,24 @@ class DrawerView(ctx: Context, private val cb: ShellCallbacks) : LinearLayout(ct
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
-        grid.numColumns = max(3, w / dp(84f))
+        fitColumns(w)
+    }
+
+    /** Never wider than the screen, so a stale landscape size cannot leave a portrait grid with far too many columns. */
+    private fun fitColumns(w: Int) {
+        val usable = if (w > 0) min(w, resources.displayMetrics.widthPixels) else resources.displayMetrics.widthPixels
+        val n = max(3, usable / dp(84f))
+        if (grid.numColumns != n) grid.numColumns = n
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        if (r - l > 0) fitColumns(r - l)
+    }
+
+    override fun onConfigurationChanged(c: android.content.res.Configuration) {
+        super.onConfigurationChanged(c)
+        post { fitColumns(width) }
     }
 
     fun setApps(apps: List<AppEntry>) {
