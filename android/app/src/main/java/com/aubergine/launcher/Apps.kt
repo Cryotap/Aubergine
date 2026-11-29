@@ -81,6 +81,12 @@ object Apps {
         // Android only lets us kill apps that are in the background. If the app is the one on screen
         // (the spread is drawn over it), go Home first, then kill it once it has moved to the background.
         val acc = RecentsService.instance
+        if (acc != null && Prefs.forceStop(ctx)) {
+            // The Settings page's own "Force stop" works even on the app in front and on apps with services.
+            acc.forceStop(pkg)
+            OverlayService.instance?.overlayClosed()
+            return
+        }
         val onScreen = !OverlayService.isHomeVisible() && (acc == null || acc.foreground == pkg)
         if (onScreen) {
             if (acc != null) acc.goHome()

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Aubergine</string>
-    <string name="recents_desc">Lets Aubergine notice when the system Recents screen opens, so it can show its own list of open apps instead. It does not read or store anything on screen.</string>
+    <string name="recents_desc">Lets Aubergine notice when the system Recents screen opens, so it can show its own list of open apps instead. It also draws the top bar and lock screen. When you close an app from the open-apps list it opens that app's Settings page and taps "Force stop" for you; it reads nothing else and stores nothing.</string>
 </resources>

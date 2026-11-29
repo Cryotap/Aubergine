@@ -508,6 +508,9 @@ class IndicatorPanel(ctx: Context, private val status: StatusMonitor, private va
         statusRow("Learn Recents screen", Prefs.recentsSig(c).isNotEmpty(), "Learned", "Learn") {
             RecentsService.learn(c)
         }
+        statusRow("Force-stop closed apps", Prefs.forceStop(c), "On", "Off") {
+            Prefs.setForceStop(c, !Prefs.forceStop(c)); select(page)
+        }
         statusRow("Cover system status bar", Prefs.cover(c), "On", "Off") {
             Prefs.setCover(c, !Prefs.cover(c)); RecentsService.applyPrefs(); select(page)
         }

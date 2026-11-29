@@ -16,6 +16,8 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.net.Uri
 import android.widget.Toast
 import java.lang.ref.WeakReference
 import kotlin.math.max
@@ -63,6 +65,68 @@ class RecentsService : AccessibilityService() {
     @Volatile var foreground: String = ""
 
     fun goHome() { performGlobalAction(GLOBAL_ACTION_HOME) }
+
+    // ---------------------------------------------------------------- force stop through Settings
+    private val stopQueue = ArrayDeque<String>()
+    private var stopTarget: String? = null
+    private var stopClicked = false
+    private val stopTimeout = Runnable { nextStop() }
+
+    /** Queue an app to be force-stopped: its Settings page opens and "Force stop" and "OK" are tapped. */
+    fun forceStop(pkg: String) {
+        if (pkg == packageName || pkg in stopQueue || pkg == stopTarget) return
+        stopQueue.addLast(pkg)
+        if (stopTarget == null) nextStop()
+    }
+
+    private fun nextStop() {
+        main.removeCallbacks(stopTimeout)
+        val pkg = stopQueue.removeFirstOrNull()
+        stopTarget = pkg
+        stopClicked = false
+        if (pkg == null) { performGlobalAction(GLOBAL_ACTION_HOME); return }
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+        } catch (_: Exception) { nextStop(); return }
+        main.postDelayed(stopTimeout, 6000)
+    }
+
+    private fun clickUp(n: AccessibilityNodeInfo?): Boolean {
+        var x = n
+        while (x != null) {
+            if (x.isClickable && x.isEnabled) return x.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            x = x.parent
+        }
+        return false
+    }
+
+    /** Runs only while a force stop is in progress, and only looks at the Settings app's own window. */
+    private fun driveStop(pkg: String?) {
+        if (stopTarget == null || pkg == null || !pkg.contains("settings", true)) return
+        val root = rootInActiveWindow ?: return
+        // The confirmation dialog first: its positive button has a fixed id on every phone.
+        val ok = root.findAccessibilityNodeInfosByViewId("android:id/button1")
+        if (stopClicked && ok.isNotEmpty()) {
+            ok[0].performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            main.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK); main.postDelayed({ nextStop() }, 350) }, 350)
+            stopTarget = "" // ignore further events until the next app starts
+            return
+        }
+        if (stopClicked) return
+        for (label in listOf("Force stop", "Force Stop", "FORCE STOP")) {
+            val hits = root.findAccessibilityNodeInfosByText(label)
+            val btn = hits.firstOrNull { it.isClickable || (it.parent?.isClickable == true) } ?: continue
+            if (!btn.isEnabled && btn.parent?.isEnabled != true) {
+                // Already stopped.
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                stopTarget = ""
+                main.postDelayed({ nextStop() }, 350)
+                return
+            }
+            if (clickUp(btn)) { stopClicked = true; return }
+        }
+    }
     private var barParams: WindowManager.LayoutParams? = null
 
     /** The bar steps aside (invisible, untouchable) in landscape, where it would block games and video. */
@@ -129,7 +193,9 @@ class RecentsService : AccessibilityService() {
     // ---------------------------------------------------------------- recents button
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
-        if (e == null || e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        if (e == null) return
+        if (stopTarget != null) driveStop(e.packageName?.toString())
+        if (e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = e.packageName?.toString() ?: return
         val cls = e.className?.toString() ?: return
         if (pkg == packageName) return

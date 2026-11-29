@@ -24,6 +24,10 @@ object Prefs {
     fun recentsSig(c: Context): String = sp(c).getString("recents_sig", "") ?: ""
     fun setRecentsSig(c: Context, v: String) = sp(c).edit().putString("recents_sig", v).apply()
 
+    /** Close apps for real by opening their Settings page and tapping "Force stop" (needs the accessibility service). */
+    fun forceStop(c: Context): Boolean = sp(c).getBoolean("force_stop", true)
+    fun setForceStop(c: Context, v: Boolean) = sp(c).edit().putBoolean("force_stop", v).apply()
+
     /** The first-run permission screen has been shown. */
     fun setupDone(c: Context): Boolean = sp(c).getBoolean("setup_done", false)
     fun setSetupDone(c: Context, v: Boolean) = sp(c).edit().putBoolean("setup_done", v).apply()

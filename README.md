@@ -35,6 +35,10 @@ Bump `appVersionCode` and `versionName` in `android/app/build.gradle.kts` on eve
 
 Run the Rust tests locally: `cargo test --lib`.
 
+## New in 0.9
+- **Real closing.** With the accessibility service on, the x and Close all open each app's Settings page and tap "Force stop" and "OK" for you, one app at a time, then return Home. This stops apps that background kills cannot (the one on screen, apps with services) and removes them from the system Recents. It looks for the English words "Force stop"; on other languages the button may not be found and the step times out after 6 seconds. Turn it off with "Force-stop closed apps" in the Shell tab. The service now has permission to read window content, but the code only reads the Settings window while a force stop is running.
+- Re-enable the accessibility service after updating if Android switched it off, since its permissions changed.
+
 ## New in 0.8
 - Closing the app that is currently on screen now sends you Home first, then kills it (Android refuses to kill an app while it is in front). Closing other open apps is unchanged.
 
